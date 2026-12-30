@@ -1,4 +1,4 @@
-herename: Validate & Auto-Deploy Elfo SW Research App
+name: Validate & Auto-Deploy Elfo SW Research App
 
 on:
   push:
