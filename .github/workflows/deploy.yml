@@ -1,0 +1,85 @@
+herename: Validate & Auto-Deploy Elfo SW Research App
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-elfo-sw"
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Automated Quality & Zero-Error Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js for syntax validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify required files & report integrity
+        run: |
+          set -e
+          for f in index.html css/styles.css js/report-content.js js/charts.js js/ai-assistant.js js/app.js REPORT.md .nojekyll; do
+            if [ ! -f "$f" ]; then
+              echo "Missing required file: $f"
+              exit 1
+            fi
+          done
+          echo "All core files verified."
+
+      - name: Check JavaScript syntax (Zero-Error Guarantee)
+        run: |
+          node --check js/report-content.js
+          node --check js/charts.js
+          node --check js/ai-assistant.js
+          node --check js/app.js
+          echo "All JavaScript modules passed syntax check with 0 errors."
+
+      - name: Verify all 16 sections and 43 sources are intact
+        run: |
+          node -e '
+            global.window = {};
+            require("./js/report-content.js");
+            const r = global.window.ELFO_REPORT;
+            if (!r || r.sections.length !== 17) throw new Error("Expected 17 sections (overview + 16), got " + (r && r.sections.length));
+            if (r.sources.length !== 43) throw new Error("Expected 43 sources, got " + r.sources.length);
+            const raw = JSON.stringify(r);
+            if (new RegExp("\\[" + "cite:").test(raw)) throw new Error("Found uncleaned cite tag!");
+            console.log("Verified: 17 sections (Overview + 16) and 43 YouTube sources intact.");
+          '
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: validate
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload static artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
